@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import notifee from '@notifee/react-native';
 import { BackHandler, Linking, StatusBar, StyleSheet, Text, Vibration, View } from 'react-native';
 import Sound from 'react-native-sound';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,9 +12,34 @@ import { colors, radius, space } from '../theme';
  */
 function CallReminder() {
   const insets = useSafeAreaInsets();
+  const [reminderCopy, setReminderCopy] = useState({
+    headline: 'You have an assignment',
+    body: 'Please check the CSHARE app for your assignment.',
+  });
   const close = () => BackHandler.exitApp(); // finishes this activity only
 
   useEffect(() => {
+    let active = true;
+    // The same call-style activity is used for assignments and monthly reports.
+    // Read the notification payload so this screen can show the correct purpose.
+    notifee.getInitialNotification().then(initial => {
+      if (!active) return;
+      const data = initial?.notification?.data;
+      if (data?.notificationType === 'monthly_report') {
+        setReminderCopy({
+          headline: 'Monthly report reached',
+          body: typeof data.monthLabel === 'string'
+            ? `Your ${data.monthLabel} field service report is due. Please open CSHARE and submit it.`
+            : 'Your monthly field service report is due. Please open CSHARE and submit it.',
+        });
+      } else if (data?.notificationType === 'test') {
+        setReminderCopy({
+          headline: 'CSHARE test reminder',
+          body: 'This is a test of your call-style reminder.',
+        });
+      }
+    }).catch(() => { /* Keep the safe assignment fallback if notification data is unavailable. */ });
+
     Sound.setCategory('Playback');
     const ring = new Sound('cshare_ring', Sound.MAIN_BUNDLE, error => {
       if (error) return; // no sound is fine, the notification already vibrated
@@ -23,6 +49,7 @@ function CallReminder() {
     Vibration.vibrate([0, 700, 500], true);
     const stopAfter = setTimeout(close, 60000); // never ring forever
     return () => {
+      active = false;
       clearTimeout(stopAfter);
       Vibration.cancel();
       ring.stop();
@@ -43,8 +70,8 @@ function CallReminder() {
       <StatusBar barStyle="light-content" backgroundColor={colors.call} />
       <View style={styles.top}>
         <Text style={styles.brand} maxFontSizeMultiplier={1.3}>CSHARE</Text>
-        <Text style={styles.headline} maxFontSizeMultiplier={1.3}>You have an assignment</Text>
-        <Text style={styles.body} maxFontSizeMultiplier={1.3}>Please check the CSHARE app for your assignment.</Text>
+        <Text style={styles.headline} maxFontSizeMultiplier={1.3}>{reminderCopy.headline}</Text>
+        <Text style={styles.body} maxFontSizeMultiplier={1.3}>{reminderCopy.body}</Text>
       </View>
       <View style={styles.actions}>
         <View style={styles.action}>
