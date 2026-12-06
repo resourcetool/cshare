@@ -240,7 +240,7 @@ export async function syncLocalReminders(
       continue;
     }
     await notifee.createTriggerNotification(
-      { id: p.id, title: p.title, body: p.body, data: { assignmentId: p.assignmentId }, android: androidFor(p.callStyle) },
+      { id: p.id, title: p.title, body: p.body, data: { assignmentId: p.assignmentId, notificationType: 'assignment' }, android: androidFor(p.callStyle) },
       trigger(p.fireAt),
     );
     scheduled++;
@@ -274,7 +274,10 @@ export async function syncReportReminder(
 
   const wanted = opts.remindersEnabled && !alreadySubmitted ? dates : [];
   const existing = (await notifee.getTriggerNotificationIds()).filter(id => id.startsWith(REPORT_PREFIX));
-  const stale = existing.filter(id => !id.startsWith(`${REPORT_PREFIX}${monthKey}|`));
+  // v2 changes the scheduled payload so older same-month reminders are replaced
+  // once after upgrading, rather than retaining the old generic call-screen data.
+  const wantedIds = new Set(wanted.map(at => `${REPORT_PREFIX}${monthKey}|${at.getTime()}|v2`));
+  const stale = existing.filter(id => !wantedIds.has(id));
   if (stale.length) await notifee.cancelTriggerNotifications(stale);
   if (!wanted.length) {
     const thisMonth = existing.filter(id => id.startsWith(`${REPORT_PREFIX}${monthKey}|`));
@@ -284,7 +287,7 @@ export async function syncReportReminder(
 
   const have = new Set(existing);
   for (const [i, at] of wanted.entries()) {
-    const id = `${REPORT_PREFIX}${monthKey}|${at.getTime()}`;
+    const id = `${REPORT_PREFIX}${monthKey}|${at.getTime()}|v2`;
     if (have.has(id)) continue;
     const isFinal = i === wanted.length - 1;
     const callStyle = isFinal && opts.callStyle;
@@ -295,6 +298,7 @@ export async function syncReportReminder(
         body: callStyle
           ? "Your monthly report hasn't been sent yet. Please check the CSHARE app."
           : "Reminder: send your monthly field service report before the month ends.",
+        data: { notificationType: 'monthly_report', monthKey, monthLabel: new Date(`${monthKey}-02T12:00:00`).toLocaleString(undefined, { month: 'long', year: 'numeric' }) },
         android: androidFor(callStyle),
       },
       trigger(at),
@@ -310,8 +314,9 @@ export async function scheduleTestReminder(callStyle: boolean, seconds = 8): Pro
       id: `${TEST_PREFIX}${Date.now()}`,
       title: 'CSHARE',
       body: callStyle
-        ? 'This is a test. You have an assignment. Please check the CSHARE app.'
+        ? 'This is a test call-style reminder.'
         : 'This is a test reminder.',
+      data: { notificationType: 'test' },
       android: androidFor(callStyle),
     },
     trigger(new Date(Date.now() + seconds * 1000)),
