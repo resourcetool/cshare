@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import RootNavigator from './navigation/RootNavigator';
-import { flushPendingNavigation, navigationRef, openAssignment, openGroupReport } from './navigation/navigationRef';
+import { flushPendingNavigation, navigationRef, openAssignment, openGroupReport, openCleaning } from './navigation/navigationRef';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { getLaunchNotificationData, listenForNotificationPress } from './services/notificationService';
 import { logError } from './utils/errors';
@@ -25,11 +25,13 @@ function Root() {
       .then(data => {
         const groupId = data?.groupId;
         const assignmentId = data?.assignmentId;
-        if (typeof groupId === 'string') openGroupReport(groupId);
+        const notificationType = data?.notificationType;
+        if (notificationType === 'cleaning') openCleaning();
+        else if (typeof groupId === 'string') openGroupReport(groupId);
         else if (typeof assignmentId === 'string') openAssignment(assignmentId);
       })
       .catch(e => logError('launch notification', e));
-    return listenForNotificationPress(openAssignment, openGroupReport);
+    return listenForNotificationPress(openAssignment, openGroupReport, openCleaning);
   }, []);
 
   return (
