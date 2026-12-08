@@ -1,0 +1,123 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import firestore from '@react-native-firebase/firestore';
+import { Screen } from '../../components/Screen';
+import { Badge, Body, Button, Card, Chip, ChipRow, Heading, Label, Notice, SectionTitle, Small, TextField, Title } from '../../components/ui';
+import { useAppData } from '../../context/AppDataContext';
+import { useLive } from '../../hooks/useLive';
+import { MinistryGroup } from '../../types';
+import { subscribeToGroups } from '../../services/groupService';
+import { space } from '../../theme';
+import { friendlyError } from '../../utils/errors';
+
+type WeeklyCleaning = { id: string; startDate: string; endDate: string; groupIds: string[]; groupNames: string[] };
+type MonthlyCleaning = { id: string; status: 'our_congregation' | 'another_congregation' | 'not_scheduled'; otherCongregation?: string };
+const monthKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const monthLabel = (key: string) => new Date(`${key}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+const firstSaturday = (key: string) => { const d = new Date(`${key}-01T12:00:00`); return new Date(d.getFullYear(), d.getMonth(), 1 + ((6 - d.getDay() + 7) % 7)); };
+
+export default function CleaningScheduleScreen() {
+  const { profile } = useAppData();
+  const admin = profile.role === 'admin';
+  const groupsLive = useLive<MinistryGroup[]>(subscribeToGroups, []);
+  const groups = groupsLive.data ?? [];
+  const [weeks, setWeeks] = useState<WeeklyCleaning[]>([]);
+  const [monthly, setMonthly] = useState<MonthlyCleaning | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [status, setStatus] = useState<MonthlyCleaning['status']>('our_congregation');
+  const [other, setOther] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const [monthKeyValue, setMonthKeyValue] = useState(monthKey());
+  const key = monthKeyValue;
+
+  useEffect(() => {
+    const db = firestore();
+    const monthlyStop = db.collection('cleaningMonths').doc(key).onSnapshot(s => {
+      const d = s.exists ? ({ id: s.id, ...s.data() } as MonthlyCleaning) : null;
+      setMonthly(d);
+      setStatus(d?.status ?? 'our_congregation');
+      setOther(d?.otherCongregation ?? '');
+    }, e => setMessage({ tone: 'bad', text: friendlyError(e) }));
+    const q = admin
+      ? db.collection('cleaningWeeks').orderBy('startDate', 'asc')
+      : profile.groupId
+        ? db.collection('cleaningWeeks').where('groupIds', 'array-contains', profile.groupId).orderBy('startDate', 'asc')
+        : null;
+    const weekStop = q ? q.onSnapshot(s => {
+      setWeeks(s.docs.map(doc => ({ id: doc.id, ...doc.data() } as WeeklyCleaning)));
+      setLoading(false);
+    }, e => { setMessage({ tone: 'bad', text: friendlyError(e) }); setLoading(false); }) : (() => { setWeeks([]); setLoading(false); return () => {}; })();
+    return () => { monthlyStop(); weekStop(); };
+  }, [admin, profile.groupId, key]);
+
+  const groupName = useMemo(() => Object.fromEntries(groups.map(g => [g.id, g.name])), [groups]);
+  const saveWeekly = async () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
+      setMessage({ tone: 'bad', text: 'Enter valid dates (YYYY-MM-DD), and make sure the end date is not before the start date.' }); return;
+    }
+    if (selected.length !== 2) { setMessage({ tone: 'bad', text: 'Select exactly two groups for each cleaning week.' }); return; }
+    setBusy(true); setMessage(null);
+    try {
+      const id = startDate;
+      await firestore().collection('cleaningWeeks').doc(id).set({ startDate, endDate, groupIds: selected, groupNames: selected.map(g => groupName[g] ?? 'Group'), updatedAt: firestore.FieldValue.serverTimestamp(), updatedBy: profile.id }, { merge: true });
+      setStartDate(''); setEndDate(''); setSelected([]);
+      setMessage({ tone: 'good', text: 'Weekly cleaning schedule saved.' });
+    } catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
+    finally { setBusy(false); }
+  };
+  const saveMonthly = async () => {
+    if (!/^\d{4}-\d{2}$/.test(key) || Number(key.slice(5)) < 1 || Number(key.slice(5)) > 12) { setMessage({ tone: 'bad', text: 'Enter the month as YYYY-MM.' }); return; }
+    if (status === 'another_congregation' && !other.trim()) { setMessage({ tone: 'bad', text: 'Enter the name of the congregation responsible.' }); return; }
+    setBusy(true); setMessage(null);
+    try {
+      await firestore().collection('cleaningMonths').doc(key).set({ status, otherCongregation: status === 'another_congregation' ? other.trim() : null, month: key, updatedAt: firestore.FieldValue.serverTimestamp(), updatedBy: profile.id }, { merge: true });
+      setMessage({ tone: 'good', text: 'Monthly cleaning arrangement saved.' });
+    } catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
+    finally { setBusy(false); }
+  };
+  const deleteWeek = async (id: string) => {
+    try { await firestore().collection('cleaningWeeks').doc(id).delete(); setMessage({ tone: 'good', text: 'Weekly schedule removed.' }); }
+    catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
+  };
+
+  return <Screen>
+    <Title>Kingdom Hall cleaning</Title>
+    <Body style={{ marginTop: space.xs }}>See which groups are assigned each week and the congregation's monthly cleaning arrangement.</Body>
+    {message ? <Notice tone={message.tone} message={message.text} /> : null}
+    <SectionTitle>Monthly congregation cleaning · {monthLabel(key)}</SectionTitle>
+    <Card>
+      {admin ? <>
+        <TextField label="Month to manage (YYYY-MM)" value={monthKeyValue} onChangeText={setMonthKeyValue} placeholder="2027-01" maxLength={7} />
+        <Body>Normally, the congregation cleans on the first Saturday of each month ({firstSaturday(key).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}). Update this if another arrangement has been made.</Body>
+        <ChipRow>
+          <Chip label="Our congregation" selected={status === 'our_congregation'} onPress={() => setStatus('our_congregation')} />
+          <Chip label="Another congregation" selected={status === 'another_congregation'} onPress={() => setStatus('another_congregation')} />
+          <Chip label="Not scheduled" selected={status === 'not_scheduled'} onPress={() => setStatus('not_scheduled')} />
+        </ChipRow>
+        {status === 'another_congregation' ? <TextField label="Congregation responsible" value={other} onChangeText={setOther} placeholder="Enter congregation name" maxLength={100} /> : null}
+        <Button label="Save monthly arrangement" onPress={saveMonthly} loading={busy} />
+      </> : <>
+        <Badge label={monthly?.status === 'another_congregation' ? 'Another congregation' : monthly?.status === 'not_scheduled' ? 'Not scheduled' : 'Our congregation'} tone="info" />
+        {monthly?.status === 'another_congregation' ? <Body style={{ marginTop: space.md }}>{monthly.otherCongregation || 'Another congregation'} is responsible this month. Our congregation is not scheduled.</Body> : monthly?.status === 'not_scheduled' ? <Body style={{ marginTop: space.md }}>Our congregation has no monthly cleaning responsibility this month.</Body> : <Body style={{ marginTop: space.md }}>All congregation members are expected to attend the monthly cleaning on {firstSaturday(key).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, unless an updated arrangement is announced.</Body>}
+      </>}
+    </Card>
+    <SectionTitle>Weekly group cleaning</SectionTitle>
+    {admin ? <Card>
+      <Heading>Assign two groups</Heading>
+      <Small style={{ marginBottom: space.md }}>Enter the week dates and select exactly two groups. Only members of those groups can read that week's assignment.</Small>
+      <TextField label="Week starts (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} placeholder="2026-12-07" />
+      <TextField label="Week ends (YYYY-MM-DD)" value={endDate} onChangeText={setEndDate} placeholder="2026-12-13" />
+      <Label style={{ marginBottom: space.sm }}>Select two groups ({selected.length}/2)</Label>
+      <ChipRow>{groups.map(g => <Chip key={g.id} label={g.name} selected={selected.includes(g.id)} disabled={!selected.includes(g.id) && selected.length >= 2} onPress={() => setSelected(old => old.includes(g.id) ? old.filter(x => x !== g.id) : [...old, g.id])} />)}</ChipRow>
+      <Button label="Save weekly assignment" onPress={saveWeekly} loading={busy} disabled={groups.length < 2} />
+    </Card> : null}
+    {loading ? <Body>Loading weekly schedule…</Body> : weeks.length === 0 ? <Card><Body>No weekly cleaning has been assigned to your group yet.</Body></Card> : weeks.map(w => <Card key={w.id}>
+      <Heading>{w.startDate} to {w.endDate}</Heading>
+      <Body style={{ marginTop: space.xs }}>Responsible groups: {(w.groupNames?.length ? w.groupNames : w.groupIds.map(id => groupName[id] ?? 'Group')).join(' and ')}</Body>
+      {admin ? <Button label="Remove assignment" variant="ghost" onPress={() => deleteWeek(w.id)} /> : null}
+    </Card>)}
+  </Screen>;
+}
