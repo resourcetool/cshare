@@ -9,6 +9,7 @@ import { subscribeToSettings, subscribeToTypes } from '../services/settingsServi
 import { subscribeToWeeks } from '../services/weekService';
 import { announceNew, handlePush, startBackgroundSync } from '../services/backgroundSync';
 import { syncCalendar } from '../services/calendarService';
+import { startCleaningNotificationSync } from '../services/cleaningNotificationService';
 import { monthKeyFor, shiftWeek, weekIdFor } from '../utils/dates';
 import { reportReminderDates } from '../utils/reports';
 import { touchLastActive } from '../services/userService';
@@ -109,6 +110,12 @@ export function AppDataProvider({ profile, children }: { profile: UserProfile; c
       stopPush();
     };
   }, [profile.id, bump]);
+
+  // Cleaning reminders are synced from the existing cleaning schedule documents as soon
+  // as the signed-in app opens, even if the person never visits the Cleaning tab.
+  useEffect(() => {
+    return startCleaningNotificationSync(profile, settings.callStyleEnabled);
+  }, [profile, settings.callStyleEnabled]);
 
   // Come back from Android settings -> check again.
   useEffect(() => {
