@@ -475,6 +475,14 @@ export async function handlePush(
         data.reportId;
     }
 
+    if (
+      data.notificationType ===
+      'cleaning'
+    ) {
+      notificationData.notificationType =
+        'cleaning';
+    }
+
     await notifee.displayNotification(
       {
         title:

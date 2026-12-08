@@ -325,7 +325,7 @@ export async function scheduleTestReminder(callStyle: boolean, seconds = 8): Pro
 
 // ------------------------------------------------------------------ opening from a notification
 
-export function listenForNotificationPress(onOpen: (assignmentId: string) => void, onGroupOpen?: (groupId: string) => void): () => void {
+export function listenForNotificationPress(onOpen: (assignmentId: string) => void, onGroupOpen?: (groupId: string) => void, onCleaningOpen?: () => void): () => void {
   return notifee.onForegroundEvent(({ type, detail }) => {
     if (type !== EventType.PRESS) return;
     const data = detail.notification?.data;
