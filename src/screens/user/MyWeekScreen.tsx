@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Linking, Pressable } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Screen } from '../../components/Screen';
 import { WeekNav } from '../../components/WeekNav';
 import { WeekSheet } from '../../components/WeekSheet';
 import { ProgramSheet } from '../../components/ProgramSheet';
-import { Body, Chip, ChipRow, EmptyState } from '../../components/ui';
+import { Body, Chip, ChipRow, EmptyState, Small } from '../../components/ui';
 import { useAppData } from '../../context/AppDataContext';
 import { useLive } from '../../hooks/useLive';
 import { useNow } from '../../hooks/useNow';
@@ -66,6 +67,15 @@ export default function MyWeekScreen() {
         onChange={setWeekId}
         minWeekId={thisWeek}
       />
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => Linking.openURL('jwlibrary://').catch(() => Linking.openURL('https://www.jw.org/en/library/'))}
+        style={{ alignSelf: 'flex-start', paddingVertical: 4, marginBottom: 8 }}
+      >
+        <Small style={{ color: '#0E7490', textDecorationLine: 'underline' }}>
+          Open in JW Library app
+        </Small>
+      </Pressable>
 
       <ChipRow>
         <Chip
