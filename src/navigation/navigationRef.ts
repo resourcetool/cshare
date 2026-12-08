@@ -5,6 +5,7 @@ export const navigationRef = createNavigationContainerRef<AdminStackParams>();
 
 let pendingAssignmentId: string | null = null;
 let pendingGroupId: string | null = null;
+let pendingCleaning = false;
 
 /** Opens an assignment (e.g. from a tapped reminder). Waits until the app is ready. */
 export function openAssignment(assignmentId: string): void {
@@ -20,6 +21,11 @@ export function flushPendingNavigation(): void {
     navigationRef.navigate('AssignmentDetail', { assignmentId: id });
     return;
   }
+  if (pendingCleaning) {
+    pendingCleaning = false;
+    navigationRef.navigate('CleaningSchedule');
+    return;
+  }
   if (pendingGroupId !== null) {
     const id = pendingGroupId;
     pendingGroupId = null;
@@ -30,4 +36,10 @@ export function flushPendingNavigation(): void {
 export function openGroupReport(groupId?: string): void {
   if (navigationRef.isReady()) navigationRef.navigate('GroupReport', groupId ? { groupId } : undefined);
   else pendingGroupId = groupId ?? null;
+}
+
+/** Opens the cleaning schedule from a cleaning reminder. */
+export function openCleaning(): void {
+  if (navigationRef.isReady()) navigationRef.navigate('CleaningSchedule');
+  else pendingCleaning = true;
 }
