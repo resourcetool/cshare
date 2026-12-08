@@ -122,3 +122,88 @@ export const onReportCreated = onDocumentCreated('reports/{reportId}', async eve
     reportId: event.params.reportId,
   });
 });
+
+/** Returns active congregation members belonging to any of the supplied ministry groups. */
+async function membersForGroups(groupIds: string[]): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const groupId of Array.from(new Set(groupIds)).filter(Boolean)) {
+    const snap = await db.collection('users').where('groupId', '==', groupId).where('active', '==', true).get();
+    snap.forEach(doc => ids.add(doc.id));
+  }
+  return Array.from(ids);
+}
+
+interface CleaningWeekDoc {
+  startDate?: string;
+  endDate?: string;
+  groupIds?: string[];
+  groupNames?: string[];
+  updatedBy?: string;
+}
+
+const cleaningWeekFingerprint = (d?: CleaningWeekDoc) =>
+  JSON.stringify([d?.startDate, d?.endDate, [...(d?.groupIds ?? [])].sort()]);
+
+/** Pushes an immediate cleaning notice to members of the affected groups. */
+export const onCleaningWeekWritten = onDocumentWritten('cleaningWeeks/{weekId}', async event => {
+  const before = event.data?.before.data() as CleaningWeekDoc | undefined;
+  const after = event.data?.after.data() as CleaningWeekDoc | undefined;
+  if (cleaningWeekFingerprint(before) === cleaningWeekFingerprint(after)) return;
+
+  const groupIds = Array.from(new Set([...(before?.groupIds ?? []), ...(after?.groupIds ?? [])]));
+  const memberIds = await membersForGroups(groupIds);
+  const updatedBy = after?.updatedBy ?? before?.updatedBy;
+  const recipients = memberIds.filter(uid => uid !== updatedBy);
+  if (!recipients.length) return;
+
+  const removed = !after;
+  const groupNames = (after?.groupNames ?? before?.groupNames ?? []).filter(Boolean).join(' and ');
+  const body = removed
+    ? `The weekly Kingdom Hall cleaning assignment${groupNames ? ` for ${groupNames}` : ''} has been removed.`
+    : `Kingdom Hall cleaning${groupNames ? ` for ${groupNames}` : ''} has been scheduled or changed (${after?.startDate ?? ''} to ${after?.endDate ?? ''}). Open CSHARE for details.`;
+
+  await push(recipients, {
+    type: 'notify',
+    title: removed ? 'Cleaning assignment removed' : 'Weekly cleaning schedule',
+    body,
+    notificationType: 'cleaning',
+  });
+});
+
+interface CleaningMonthDoc {
+  status?: string;
+  otherCongregation?: string;
+  updatedBy?: string;
+}
+
+const cleaningMonthFingerprint = (d?: CleaningMonthDoc) =>
+  JSON.stringify([d?.status, d?.otherCongregation]);
+
+/** Monthly cleaning applies to the whole congregation, so notify all active members. */
+export const onCleaningMonthWritten = onDocumentWritten('cleaningMonths/{monthKey}', async event => {
+  const before = event.data?.before.data() as CleaningMonthDoc | undefined;
+  const after = event.data?.after.data() as CleaningMonthDoc | undefined;
+  if (cleaningMonthFingerprint(before) === cleaningMonthFingerprint(after)) return;
+
+  const users = await db.collection('users').where('active', '==', true).get();
+  const updatedBy = after?.updatedBy ?? before?.updatedBy;
+  const recipients = users.docs.map(doc => doc.id).filter(uid => uid !== updatedBy);
+  if (!recipients.length) return;
+
+  const month = event.params.monthKey;
+  const body = !after
+    ? `The monthly Kingdom Hall cleaning arrangement for ${month} has been removed.`
+    : after.status === 'our_congregation'
+      ? `Our congregation is responsible for monthly Kingdom Hall cleaning in ${month}. Open CSHARE to see the date.`
+      : after.status === 'another_congregation'
+        ? `${after.otherCongregation ?? 'Another congregation'} is responsible for monthly Kingdom Hall cleaning in ${month}.`
+        : `Our congregation is not scheduled for monthly Kingdom Hall cleaning in ${month}.`;
+
+  await push(recipients, {
+    type: 'notify',
+    title: 'Monthly cleaning arrangement',
+    body,
+    notificationType: 'cleaning',
+  });
+});
+
