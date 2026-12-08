@@ -117,8 +117,8 @@ export default function CleaningScheduleScreen() {
     {admin ? <Card>
       <Heading>Assign two groups</Heading>
       <Small style={{ marginBottom: space.md }}>Enter the week dates and select exactly two groups. Only members of those groups can read that week's assignment.</Small>
-      <TextField label="Week starts (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} placeholder="2026-12-07" />
-      <TextField label="Week ends (YYYY-MM-DD)" value={endDate} onChangeText={setEndDate} placeholder="2026-12-13" />
+      <DateTimeField label="Week starts" mode="date" value={startDate} onChange={setWeekStart} />
+      <DateTimeField label="Week ends" mode="date" value={endDate} onChange={setEndDate} />
       <Label style={{ marginBottom: space.sm }}>Select two groups ({selected.length}/2)</Label>
       <ChipRow>{groups.map(g => <Chip key={g.id} label={g.name} selected={selected.includes(g.id)} disabled={!selected.includes(g.id) && selected.length >= 2} onPress={() => setSelected(old => old.includes(g.id) ? old.filter(x => x !== g.id) : [...old, g.id])} />)}</ChipRow>
       <Button label="Save weekly assignment" onPress={saveWeekly} loading={busy} disabled={groups.length < 2} />
