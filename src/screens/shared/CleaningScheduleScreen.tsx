@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import firestore from '@react-native-firebase/firestore';
 import { Screen } from '../../components/Screen';
+import { DateTimeField } from '../../components/DateTimeField';
 import { Badge, Body, Button, Card, Chip, ChipRow, Heading, Label, Notice, SectionTitle, Small, TextField, Title } from '../../components/ui';
 import { useAppData } from '../../context/AppDataContext';
 import { useLive } from '../../hooks/useLive';
@@ -53,6 +54,14 @@ export default function CleaningScheduleScreen() {
     return () => { monthlyStop(); weekStop(); };
   }, [admin, profile.groupId, key]);
 
+  const setWeekStart = (value: string) => {
+    setStartDate(value);
+    if (!value) return;
+    const d = new Date(`${value}T12:00:00`);
+    d.setDate(d.getDate() + 6);
+    setEndDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  };
+
   const groupName = useMemo(() => Object.fromEntries(groups.map(g => [g.id, g.name])), [groups]);
   const saveWeekly = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
@@ -90,7 +99,7 @@ export default function CleaningScheduleScreen() {
     <SectionTitle>Monthly congregation cleaning · {monthLabel(key)}</SectionTitle>
     <Card>
       {admin ? <>
-        <TextField label="Month to manage (YYYY-MM)" value={monthKeyValue} onChangeText={setMonthKeyValue} placeholder="2027-01" maxLength={7} />
+        <DateTimeField label="Choose month" mode="date" value={`${monthKeyValue}-01`} onChange={v => setMonthKeyValue(v.slice(0, 7))} />
         <Body>Normally, the congregation cleans on the first Saturday of each month ({firstSaturday(key).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}). Update this if another arrangement has been made.</Body>
         <ChipRow>
           <Chip label="Our congregation" selected={status === 'our_congregation'} onPress={() => setStatus('our_congregation')} />
