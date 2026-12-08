@@ -11,6 +11,7 @@ import TypeEditScreen from '../screens/admin/TypeEditScreen';
 import GroupsScreen from '../screens/admin/GroupsScreen';
 import GroupEditScreen from '../screens/admin/GroupEditScreen';
 import EmergencyEmailScreen from '../screens/admin/EmergencyEmailScreen';
+import CleaningScheduleScreen from '../screens/shared/CleaningScheduleScreen';
 import ContactAdminScreen from '../screens/user/ContactAdminScreen';
 import AssignmentDetailScreen from '../screens/shared/AssignmentDetailScreen';
 import CantDoScreen from '../screens/shared/CantDoScreen';
@@ -33,6 +34,7 @@ function AdminTabs() {
       <Tab.Screen name="Week" component={WeekScreen} options={{ title: 'Week', tabBarLabel: 'Week', tabBarIcon: tabIcon('calendar') }} />
       <Tab.Screen name="People" component={PeopleScreen} options={{ title: 'People', tabBarLabel: 'People', tabBarIcon: tabIcon('people') }} />
       <Tab.Screen name="Report" component={MyReportScreen} options={{ title: 'My Monthly Report', tabBarLabel: 'Report', tabBarIcon: tabIcon('report') }} />
+      <Tab.Screen name="Cleaning" component={CleaningScheduleScreen} options={{ title: 'Kingdom Hall cleaning', tabBarLabel: 'Cleaning', tabBarIcon: tabIcon('calendar') }} />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings', tabBarLabel: 'Settings', tabBarIcon: tabIcon('settings') }} />
     </Tab.Navigator>
   );
@@ -47,6 +49,7 @@ export default function AdminNavigator() {
       <Stack.Screen name="TypeEdit" component={TypeEditScreen} options={{ title: 'Assignment type' }} />
       <Stack.Screen name="Groups" component={GroupsScreen} options={{ title: 'Ministry groups' }} />
       <Stack.Screen name="GroupEdit" component={GroupEditScreen} options={{ title: 'Group' }} />
+      <Stack.Screen name="CleaningSchedule" component={CleaningScheduleScreen} options={{ title: 'Kingdom Hall cleaning' }} />
       <Stack.Screen name="EmergencyEmail" component={EmergencyEmailScreen} options={{ title: 'Emergency email' }} />
       <Stack.Screen name="AssignmentDetail" component={AssignmentDetailScreen} options={{ title: 'My assignment' }} />
       <Stack.Screen name="CantDo" component={CantDoScreen} options={{ title: "I can't do this" }} />
