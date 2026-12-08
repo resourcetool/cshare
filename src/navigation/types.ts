@@ -12,6 +12,7 @@ export type SharedStackParams = {
   AssignmentDetail: { assignmentId: string };
   CantDo: { assignmentId: string };
   ContactAdmin: undefined;
+  CleaningSchedule: undefined;
   MyReport: undefined;
   GroupReport: { groupId?: string; unassigned?: boolean } | undefined;
 };
@@ -34,6 +35,7 @@ export type UserTabParams = {
   MyWeek: undefined;
   Report: undefined;
   Contact: undefined;
+  Cleaning: undefined;
   Profile: undefined;
 };
 
@@ -43,6 +45,7 @@ export type AdminTabParams = {
   People: { filter?: PeopleFilter } | undefined;
   Report: undefined;
   Settings: undefined;
+  Cleaning: undefined;
 };
 
 export type UserNav = CompositeNavigationProp<
