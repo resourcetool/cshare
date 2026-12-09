@@ -14,7 +14,7 @@ import { subscribeToWeek } from '../../services/weekService';
 import { Week } from '../../types';
 import { formatDayLong, formatTime, weekIdFor } from '../../utils/dates';
 
-type View = 'mine' | 'midweek' | 'weekend';
+type MeetingView = 'mine' | 'midweek' | 'weekend';
 
 /**
  * A normal user can only look at the current week and weeks after it — never one that has
@@ -27,7 +27,7 @@ export default function MyWeekScreen() {
   const now = useNow();
   const thisWeek = weekIdFor(now);
   const [weekId, setWeekId] = useState(thisWeek);
-  const [view, setView] = useState<View>('mine');
+  const [view, setView] = useState<MeetingView>('mine');
 
   // If the app stays open across a week boundary, jump forward with it rather than trusting the
   // week that was current when the screen first opened.
