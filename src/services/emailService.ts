@@ -9,7 +9,7 @@ export const EMAILJS_CONFIG = {
 
 const VISIBLE_TO_EMAIL = 'csharehub@gmail.com';
 
-const VISIBLE_TO_NAME = 'CSHARE Congregation Members';
+const VISIBLE_TO_NAME = 'Brother/Sister';
 
 export interface EmergencyEmailRecipient {
   id: string;
