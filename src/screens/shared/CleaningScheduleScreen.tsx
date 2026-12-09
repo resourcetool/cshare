@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
 import firestore from '@react-native-firebase/firestore';
 import { Screen } from '../../components/Screen';
 import { DateTimeField } from '../../components/DateTimeField';
@@ -27,6 +28,7 @@ export default function CleaningScheduleScreen() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  const [editingWeekId, setEditingWeekId] = useState<string | null>(null);
   const [status, setStatus] = useState<MonthlyCleaning['status']>('our_congregation');
   const [other, setOther] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,10 +72,10 @@ export default function CleaningScheduleScreen() {
     if (selected.length !== 2) { setMessage({ tone: 'bad', text: 'Select exactly two groups for each cleaning week.' }); return; }
     setBusy(true); setMessage(null);
     try {
-      const id = startDate;
+      const id = editingWeekId ?? startDate;
       await firestore().collection('cleaningWeeks').doc(id).set({ startDate, endDate, groupIds: selected, groupNames: selected.map(g => groupName[g] ?? 'Group'), updatedAt: firestore.FieldValue.serverTimestamp(), updatedBy: profile.id }, { merge: true });
-      setStartDate(''); setEndDate(''); setSelected([]);
-      setMessage({ tone: 'good', text: 'Weekly cleaning schedule saved.' });
+      setStartDate(''); setEndDate(''); setSelected([]); setEditingWeekId(null);
+      setMessage({ tone: 'good', text: editingWeekId ? 'Weekly cleaning schedule updated.' : 'Weekly cleaning schedule saved.' });
     } catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
     finally { setBusy(false); }
   };
@@ -87,9 +89,24 @@ export default function CleaningScheduleScreen() {
     } catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
     finally { setBusy(false); }
   };
-  const deleteWeek = async (id: string) => {
-    try { await firestore().collection('cleaningWeeks').doc(id).delete(); setMessage({ tone: 'good', text: 'Weekly schedule removed.' }); }
-    catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
+  const editWeek = (week: WeeklyCleaning) => {
+    setEditingWeekId(week.id);
+    setWeekStart(week.startDate);
+    setEndDate(week.endDate);
+    setSelected(week.groupIds ?? []);
+    setMessage(null);
+  };
+  const cancelEdit = () => {
+    setEditingWeekId(null); setStartDate(''); setEndDate(''); setSelected([]);
+  };
+  const deleteWeek = (id: string) => {
+    Alert.alert('Remove cleaning assignment?', 'This will remove the weekly assignment and notify the affected groups.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: async () => {
+        try { await firestore().collection('cleaningWeeks').doc(id).delete(); if (editingWeekId === id) cancelEdit(); setMessage({ tone: 'good', text: 'Weekly schedule removed.' }); }
+        catch (e) { setMessage({ tone: 'bad', text: friendlyError(e) }); }
+      } },
+    ]);
   };
 
   return <Screen>
@@ -121,12 +138,13 @@ export default function CleaningScheduleScreen() {
       <DateTimeField label="Week ends" mode="date" value={endDate} onChange={setEndDate} />
       <Label style={{ marginBottom: space.sm }}>Select two groups ({selected.length}/2)</Label>
       <ChipRow>{groups.map(g => <Chip key={g.id} label={g.name} selected={selected.includes(g.id)} disabled={!selected.includes(g.id) && selected.length >= 2} onPress={() => setSelected(old => old.includes(g.id) ? old.filter(x => x !== g.id) : [...old, g.id])} />)}</ChipRow>
-      <Button label="Save weekly assignment" onPress={saveWeekly} loading={busy} disabled={groups.length < 2} />
+      <Button label={editingWeekId ? 'Update weekly assignment' : 'Save weekly assignment'} onPress={saveWeekly} loading={busy} disabled={groups.length < 2} />
+      {editingWeekId ? <Button label="Cancel editing" variant="ghost" onPress={cancelEdit} disabled={busy} /> : null}
     </Card> : null}
     {loading ? <Body>Loading weekly schedule…</Body> : weeks.length === 0 ? <Card><Body>No weekly cleaning has been assigned to your group yet.</Body></Card> : weeks.map(w => <Card key={w.id}>
       <Heading>{w.startDate} to {w.endDate}</Heading>
       <Body style={{ marginTop: space.xs }}>Responsible groups: {(w.groupNames?.length ? w.groupNames : w.groupIds.map(id => groupName[id] ?? 'Group')).join(' and ')}</Body>
-      {admin ? <Button label="Remove assignment" variant="ghost" onPress={() => deleteWeek(w.id)} /> : null}
+      {admin ? <ChipRow><Button label="Edit assignment" variant="secondary" onPress={() => editWeek(w)} /><Button label="Remove assignment" variant="ghost" onPress={() => deleteWeek(w.id)} /></ChipRow> : null}
     </Card>)}
   </Screen>;
 }
